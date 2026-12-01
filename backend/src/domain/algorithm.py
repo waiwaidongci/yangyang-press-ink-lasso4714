@@ -37,6 +37,13 @@ def evaluate(rows, params):
     scaler = StandardScaler().fit(train[:, retained])
     calibrated = Ridge(alpha=0.1).fit(scaler.transform(train[:, retained]), response)
     predicted = calibrated.predict(scaler.transform(features[test][:, retained]))
+    calibration = {
+        "retained": [channel for i, channel in enumerate(CHANNELS) if retained[i]],
+        "scaler_mean": [number(value) for value in scaler.mean_],
+        "scaler_scale": [number(value) for value in scaler.scale_],
+        "coefficients": [number(value) for value in calibrated.coef_],
+        "intercept": number(calibrated.intercept_),
+    }
     avg_coefs = np.mean(coefficient_samples, axis=0)
     records = []
     for i, channel in enumerate(CHANNELS):
@@ -49,6 +56,7 @@ def evaluate(rows, params):
             "review": border,
         })
     return {
+        "calibration": calibration,
         "metrics": {
             "holdout_density_mae": number(np.mean(np.abs(density[test] - predicted))),
             "baseline_density_mae": number(np.mean(np.abs(density[test] - np.median(response)))),

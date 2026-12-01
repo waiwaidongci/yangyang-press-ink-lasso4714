@@ -23,6 +23,7 @@ def publication(run_id):
         "dataset_sha256": run["report"]["dataset_sha256"],
         "handoff": run["report"]["handoff"],
         "diagnostics": run["report"]["diagnostics"],
+        "calibration": run["report"].get("calibration"),
         "artifact": run["report"]["artifact"],
         "review": review,
     }

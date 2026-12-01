@@ -48,6 +48,19 @@ curl --fail http://127.0.0.1:18275/api/auth/login \
 按 `selection_status` 返回分组数量和复核数，可把 `group_totals` 中的键传给 `group` 取得组内分页。
 响应包含原始观测批次 SHA-256，便于下游追踪。
 
+## 共用回墨桶与调墨单
+
+审批通过的模型同时把标定系数存进 `run_calibrations`，后续估密度直接复用该系数，不重新拟合。几张调墨单共用一桶回墨：
+
+1. `POST /api/ink-buckets` 建桶，写名称和 `capacity_ml`。
+2. `POST /api/ink-buckets/orders` 建单，给桶 `bucket_id`、已审 `run_id`、目标 `target_density`、容差 `tolerance` 和各档试配 `grades`（`label`、`amount_ml`、试配测值 `measurements`）。每档密度按已审系数估算；没有一档落在目标带的单会被拒绝（`no_qualifying_grade`）。
+3. `GET /api/ink-buckets/{bucket_id}/plan` 在不超桶的前提下选能配成最多单的分法，每单取达标用量里最省的一档，其余进 `unfulfilled`。已领去称的量先按预留占桶，回执迟到也留原单。
+4. `POST /api/ink-buckets/{bucket_id}/pickups` 领料：在桶行锁内校验余量并预留，并发领料不会超桶；同一单只能有一笔在称的领料。
+5. `POST /api/ink-buckets/{bucket_id}/receipts` 回执：带累计实称量 `actual_ml` 和测值 `measurements`，按实扣料并重估该单，然后用余量把未达标的原单和新单一起重排。同一回执用 `Idempotency-Key` 重试不重复扣料，换键改量返回冲突。
+6. `GET /api/ink-buckets/{bucket_id}/handoff` 交接清单：列出实称量和预测密度，只有落在目标带内的单 `formed=true` 才算配成。
+
+`GET /api/ink-buckets/orders/{order_id}` 查看单及各档估算密度。所有写操作限分析员，读操作对三种角色开放。
+
 ## 观测与算法
 
 每行均需提供批次内唯一的 `id`。范围、参数默认值和错误由 `/api/workflow` 与 API 共同约束。
@@ -66,8 +79,8 @@ curl --fail http://127.0.0.1:18275/api/auth/login \
 
 ## 源码
 
-- `backend/src/domain/` 定义观测、算法、复核门槛和样本。
-- `backend/src/routes/`、`schemas/`、`services/`、`models/` 分别处理 HTTP、数据结构、业务和查询。
+- `backend/src/domain/` 定义观测、算法、复核门槛和样本；`allocation.py` 为共桶分单，`prediction.py` 用已审系数估密度。
+- `backend/src/routes/`、`schemas/`、`services/`、`models/` 分别处理 HTTP、数据结构、业务和查询；`routes/ink.py`、`services/ink.py`、`models/ink.py`、`schemas/ink.py` 为共用回墨桶。
 - `backend/src/worker.py` 执行后台任务。PostgreSQL 保存队列和领取租约，Redis 加速唤醒并执行请求配额。
 - `backend/migrations/` 保存数据库约束。角色、作业状态及审核枚举同时见 `backend/src/enums.py`。
 

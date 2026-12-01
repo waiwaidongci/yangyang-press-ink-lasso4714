@@ -63,3 +63,17 @@ def finish(conn, run_id, claim_token, report, failure):
         lease_until=NULL, claim_token=NULL WHERE id=%s AND claim_token=%s AND state='running' RETURNING id""",
         (state, payload, failure, run_id, claim_token),
     ).fetchone()
+
+
+def save_calibration(conn, run_id, calibration):
+    conn.execute(
+        """INSERT INTO run_calibrations(run_id, model) VALUES (%s, %s)
+        ON CONFLICT(run_id) DO UPDATE SET model=EXCLUDED.model""",
+        (run_id, Jsonb(calibration)),
+    )
+
+
+def calibration(conn, run_id):
+    return conn.execute(
+        "SELECT model FROM run_calibrations WHERE run_id=%s", (run_id,),
+    ).fetchone()

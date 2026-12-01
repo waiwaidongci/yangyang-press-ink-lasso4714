@@ -31,6 +31,7 @@ def process_one():
             "diagnostics": result["diagnostics"],
             "handoff": decision.handoff(result),
             "artifact": {"columns": list(records[0]), "records": records},
+            "calibration": result["calibration"],
         }
         json.dumps(report, allow_nan=False)
     except ValueError as error:
@@ -43,5 +44,7 @@ def process_one():
     with pool.connection() as conn:
         saved = runs.finish(conn, job["id"], job["claim_token"], report, failure)
         if saved:
+            if report is not None:
+                runs.save_calibration(conn, job["id"], report["calibration"])
             audit.record(conn, job["created_by"], "run.failed" if failure else "run.succeeded", job["id"], {"attempt": job["attempts"]})
     return True
